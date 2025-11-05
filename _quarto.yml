@@ -1,0 +1,17 @@
+project:
+  type: default
+  title: "Old Faithful Geyser Explorer"
+
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: false
+    code-fold: true
+    code-tools: true
+    smooth-scroll: true
+    link-external-newwindow: true
+    
+execute:
+  freeze: false
+  cache: false

@@ -1,0 +1,195 @@
+---
+title: "🌋 Old Faithful Geyser Explorer"
+format: 
+  html:
+    theme: cosmo
+    css: styles.css
+server: shiny
+---
+
+```{css}
+.card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 20px;
+  border-radius: 10px;
+  margin-bottom: 20px;
+}
+
+.metric-box {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 15px;
+  border-radius: 8px;
+  text-align: center;
+  margin: 10px 0;
+}
+
+.control-panel {
+  background: #f8f9fa;
+  padding: 20px;
+  border-radius: 10px;
+  border-left: 4px solid #667eea;
+}
+```
+
+::: {.card}
+### Welcome to the Old Faithful Data Explorer! 
+
+Discover patterns in the famous geyser's eruption data from Yellowstone National Park. This dataset contains `r nrow(faithful)` observations of eruption duration and waiting times between eruptions.
+:::
+
+::: {.control-panel}
+**Customize Your Analysis**
+
+```{r}
+#| layout-ncol: 2
+
+# Histogram controls
+div(
+  h4("📊 Histogram Settings"),
+  sliderInput("bins", "Number of bins:", 
+              min = 5, max = 50, value = 25, step = 1),
+  
+  selectInput("variable", "Variable to analyze:",
+              choices = list("Waiting time (minutes)" = "waiting",
+                           "Eruption duration (minutes)" = "eruptions"),
+              selected = "waiting"),
+  
+  checkboxInput("density", "Show density curve", value = TRUE),
+  
+  selectInput("color_scheme", "Color scheme:",
+              choices = list("Classic" = "steelblue",
+                           "Volcano" = "orangered",
+                           "Forest" = "darkgreen",
+                           "Ocean" = "navy"),
+              selected = "steelblue")
+)
+
+# Summary statistics
+div(
+  h4("📈 Quick Stats"),
+  tableOutput("summary_stats")
+)
+```
+:::
+
+```{r}
+#| layout-ncol: 2
+
+plotOutput("distPlot", height = "400px")
+plotOutput("scatterPlot", height = "400px")
+```
+
+```{r}
+#| context: server
+
+# Reactive data selection
+selected_data <- reactive({
+  if(input$variable == "waiting") {
+    faithful$waiting
+  } else {
+    faithful$eruptions
+  }
+})
+
+# Variable label for plots
+var_label <- reactive({
+  if(input$variable == "waiting") {
+    "Waiting Time (minutes)"
+  } else {
+    "Eruption Duration (minutes)"
+  }
+})
+
+# Main histogram
+output$distPlot <- renderPlot({
+  x <- selected_data()
+  bins <- seq(min(x), max(x), length.out = input$bins + 1)
+  
+  # Create histogram
+  hist(x, breaks = bins, 
+       col = adjustcolor(input$color_scheme, alpha = 0.7),
+       border = 'white',
+       main = paste("Distribution of", var_label()),
+       xlab = var_label(),
+       ylab = "Frequency",
+       cex.main = 1.3,
+       cex.lab = 1.1)
+  
+  # Add density curve if requested
+  if(input$density) {
+    d <- density(x)
+    # Scale density to match histogram
+    d$y <- d$y * length(x) * diff(bins)[1]
+    lines(d, col = "darkred", lwd = 3)
+  }
+  
+  # Add mean line
+  abline(v = mean(x), col = "red", lwd = 2, lty = 2)
+  legend("topright", 
+         legend = c(paste("Mean:", round(mean(x), 1)), 
+                   if(input$density) "Density curve" else NULL),
+         col = c("red", if(input$density) "darkred" else NULL),
+         lty = c(2, if(input$density) 1 else NULL),
+         lwd = c(2, if(input$density) 3 else NULL),
+         bg = "white")
+})
+
+# Scatter plot showing relationship between variables
+output$scatterPlot <- renderPlot({
+  plot(faithful$eruptions, faithful$waiting,
+       pch = 21,
+       bg = adjustcolor(input$color_scheme, alpha = 0.6),
+       col = "white",
+       cex = 1.2,
+       main = "Eruption Duration vs. Waiting Time",
+       xlab = "Eruption Duration (minutes)",
+       ylab = "Waiting Time (minutes)",
+       cex.main = 1.3,
+       cex.lab = 1.1)
+  
+  # Add correlation line
+  abline(lm(waiting ~ eruptions, data = faithful), 
+         col = "red", lwd = 2)
+  
+  # Add correlation coefficient
+  cor_coef <- cor(faithful$eruptions, faithful$waiting)
+  legend("bottomright", 
+         legend = paste("Correlation:", round(cor_coef, 3)),
+         bg = "white",
+         cex = 1.1)
+})
+
+# Summary statistics table
+output$summary_stats <- renderTable({
+  x <- selected_data()
+  data.frame(
+    Statistic = c("Mean", "Median", "Std Dev", "Min", "Max", "Count"),
+    Value = c(
+      round(mean(x), 2),
+      round(median(x), 2),
+      round(sd(x), 2),
+      round(min(x), 2),
+      round(max(x), 2),
+      length(x)
+    )
+  )
+}, striped = TRUE, hover = TRUE, bordered = TRUE)
+```
+
+### 🔍 Insights About Old Faithful
+
+```{r}
+#| context: server
+renderText({
+  x <- selected_data()
+  var_name <- if(input$variable == "waiting") "waiting times" else "eruption durations"
+  
+  paste0("The ", var_name, " show a ",
+         if(length(unique(round(density(x)$y, 2))) > length(x)/3) "multimodal" else "roughly normal",
+         " distribution with a mean of ", round(mean(x), 1),
+         " and standard deviation of ", round(sd(x), 1), ".")
+})
+```
+
+**Did you know?** Old Faithful erupts approximately every 90 minutes, with eruptions lasting 1.5 to 5 minutes. The correlation between eruption duration and waiting time helps park rangers predict the next eruption!
